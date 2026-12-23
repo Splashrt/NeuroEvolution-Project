@@ -1,0 +1,106 @@
+#ifndef AI_CONTROL_H
+#define AI_CONTROL_H
+
+#include "splashkit.h"
+
+#include "../../entities/character.h"
+#include "../AI/ai_state.h"
+#include "../../system/weapon_system.h"
+#include "../../system/bullet_system.h"
+
+namespace AI_control
+{
+    template <typename entityAI, typename entityOpponent>
+    void move_ai(entityAI &ai, entityOpponent &opponent, float wx, float wy)
+    {
+        Pure_math::diagonal_padding(wx, wy);
+        entityAI temp_ai = ai;
+
+        temp_ai.velocity_x = wx * ai.speed;
+        temp_ai.velocity_y = wy * ai.speed;
+
+        temp_ai.x_coord += temp_ai.velocity_x;
+        temp_ai.y_coord += temp_ai.velocity_y;
+
+        if (Boundry_math::touching_boundry(temp_ai) || Boundry_math::touching_entity(temp_ai, opponent))
+        {
+            ai.attempt_boundry += 1;
+            return;
+        }
+
+        ai.last_velocity_x = ai.velocity_x;
+        ai.last_velocity_y = ai.velocity_y;
+
+        ai.x_coord = temp_ai.x_coord;
+        ai.y_coord = temp_ai.y_coord;
+
+        ai.velocity_x = temp_ai.velocity_x;
+        ai.velocity_y = temp_ai.velocity_y;
+    }
+
+    template <typename entityAI, typename entityOpponent>
+    void check_shoot_conditional(entityAI &ai, entityOpponent &opponent, float p)
+    {
+        ai.guntype.gun_delay -= 1;
+
+        if (p < 0 || ai.guntype.gun_delay > 0)
+        {
+            return;
+        }
+
+        ai.guntype.gun_delay = 10;
+        ai.shooting = true;
+        Weapon_system::shoot(ai.guntype, ai, opponent.x_coord, opponent.y_coord);
+    }
+
+    template <typename entityAI, typename entityOpponent>
+    void give_frame_rewards(entityAI &ai, entityOpponent &opponent)
+    {
+        float distance_to_border = Boundry_math::boundry_weight(ai);
+        float dist = Boundry_math::distance_to_opponent(ai, opponent);
+
+        float accel_x = ai.velocity_x - ai.last_velocity_x;
+        float accel_y = ai.velocity_y - ai.last_velocity_y;
+
+        float accel = Pure_math::hypotenuse(accel_x, accel_y);
+
+        float accel_threshold = 2.0;
+        // ai.reward -= 0.01 * std::max(0.0, accel - accel_threshold);
+
+        if (opponent.health < 50)
+            ai.reward += 0.005 * (1.0 - dist / 800.0);
+
+        if (distance_to_border < 50)
+            ai.reward -= (50 - distance_to_border) * 0.1;
+
+        if (ai.attempt_boundry != 0)
+            ai.reward -= 0.5;
+
+        ai.attempt_boundry = 0;
+        // ai.reward -= (std::abs(ai.velocity_x - ai.last_velocity_x) + std::abs(ai.velocity_y - ai.last_velocity_y)) * 0.05;
+
+        ai.reward += 0.2 * ai.damage_dealt_frame;
+        ai.reward -= 0.2 * ai.damage_taken_frame;
+
+        ai.damage_dealt_frame = 0;
+        ai.damage_taken_frame = 0;
+    }
+
+    template <typename entityAttacker, typename entityOpponent, typename architecture>
+    void update_ai(entityAttacker &ai, entityOpponent &opponent, architecture &model)
+    {
+        auto inputs = get_inputs(ai, opponent);
+        auto outputs = model.forward_pass(inputs);
+
+        float wx = outputs[0];
+        float wy = outputs[1];
+        float shoot_probability = outputs[2];
+
+        AI_control::move_ai(ai, opponent, wx, wy);
+        AI_control::check_shoot_conditional(ai, opponent, shoot_probability);
+        AI_control::give_frame_rewards(ai, opponent);
+    }
+
+};
+
+#endif

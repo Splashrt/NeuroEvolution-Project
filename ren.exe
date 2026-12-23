@@ -1,0 +1,59 @@
+#ifndef PLAYER_CONTROL_H
+#define PLAYER_CONTROL_H
+
+#include "splashkit.h"
+
+#include "../entities/character.h"
+#include "../math/boundry_math.h"
+#include "weapon_system.h"
+
+namespace Player_control
+{
+    template <typename entityAttacker, typename entityOpponent>
+    void update_player(entityAttacker &user, entityOpponent &opponent)
+    {
+        // the current player position values are copied
+        auto temp_user = user;
+
+        // for each action the player can take, the copied values are changed based off given speed
+        if (key_down(D_KEY))
+        {
+            temp_user.x_coord += user.speed;
+            temp_user.velocity_x = user.speed;
+        }
+
+        if (key_down(A_KEY))
+        {
+            temp_user.x_coord -= user.speed;
+            temp_user.velocity_x = -user.speed;
+        }
+
+        if (key_down(S_KEY))
+        {
+            temp_user.y_coord += user.speed;
+            temp_user.velocity_y = user.speed;
+        }
+
+        if (key_down(W_KEY))
+        {
+            temp_user.y_coord -= user.speed;
+            temp_user.velocity_y = -user.speed;
+        }
+
+        // then if the new position values are valid (not colliding) the position of the player is changed
+        // otherwise no new movement occurs
+
+        if (!Boundry_math::touching_entity(temp_user, opponent) && !Boundry_math::touching_boundry(temp_user))
+        {
+            user = temp_user;
+        }
+
+        if (mouse_clicked(LEFT_BUTTON))
+        {
+            point_2d M_position = mouse_position();
+            Weapon_system::shoot(user.guntype, user, M_position.x, M_position.y);
+        }
+    }
+};
+
+#endif
